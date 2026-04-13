@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>💕 Attrape les Coeurs</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600;700&family=Pacifico&display=swap');
+
+  :root {
+    --pink:     #f9a8c9;
+    --rose:     #f472b6;
+    --blush:    #fce7f3;
+    --lavender: #e9d5ff;
+    --cream:    #fff7f9;
+    --text:     #9d174d;
+    --soft:     #fbcfe8;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Quicksand', sans-serif;
+    background: var(--cream);
+    overflow: hidden;
+    height: 100dvh;
+    width: 100vw;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── Animated gradient background ── */
+  #bg {
+    position: fixed; inset: 0; z-index: 0;
+    background: linear-gradient(135deg, #fce7f3 0%, #ede9fe 40%, #fce7f3 70%, #fdf2f8 100%);
+    background-size: 300% 300%;
+    animation: gradShift 10s ease infinite;
+  }
+  @keyframes gradShift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  /* ── Floating background blobs ── */
+  .blob {
+    position: fixed; border-radius: 50%; z-index: 1;
+    opacity: 0.18; pointer-events: none;
+    animation: blobFloat linear infinite;
+  }
+  @keyframes blobFloat {
+    0%   { transform: translateY(110vh) scale(1)   rotate(0deg); }
+    100% { transform: translateY(-20vh)  scale(1.1) rotate(360deg); }
+  }
+
+  /* ── Game canvas layer ── */
+  #game {
+    position: fixed; inset: 0; z-index: 10;
+    pointer-events: none; /* children get their own */
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    background: rgba(255,255,255,0.55);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1.5px solid rgba(249,168,201,0.4);
+  }
+  #hud .title {
+    font-family: 'Pacifico', cursive;
+    font-size: clamp(1rem, 4vw, 1.4rem);
+    color: var(--rose);
+    letter-spacing: 0.02em;
+  }
+  #hud .score-box {
+    display: flex; align-items: center; gap: 8px;
+    font-size: clamp(0.85rem, 3.5vw, 1.05rem);
+    font-weight: 700; color: var(--text);
+  }
+  #hud .timer-box {
+    font-size: clamp(0.85rem, 3.5vw, 1.05rem);
+    font-weight: 700; color: var(--text);
+    background: var(--blush);
+    border-radius: 999px;
+    padding: 4px 14px;
+    border: 1.5px solid var(--pink);
+  }
+
+  /* ── Hearts ── */
+  .heart {
+    position: fixed;
+    top: -80px;
+    font-size: 2.6rem;
+    pointer-events: all;
+    cursor: pointer;
+    z-index: 15;
+    animation: fall linear forwards;
+    transition: transform 0.08s;
+    filter: drop-shadow(0 2px 6px rgba(244, 114, 182, 0.35));
+    will-change: transform;
+  }
+  .heart:hover  { transform: scale(1.18); }
+  .heart:active { transform: scale(0.88); }
+  @keyframes fall {
+    0%   { top: -80px;  opacity: 1; }
+    90%  { opacity: 1; }
+    100% { top: 110vh;  opacity: 0; }
+  }
+
+  /* ── Click burst ── */
+  .burst {
+    position: fixed; pointer-events: none; z-index: 50;
+    font-size: 2rem;
+    animation: burstAnim 0.55s ease forwards;
+    transform-origin: center;
+  }
+  @keyframes burstAnim {
+    0%   { transform: scale(0.4) rotate(-15deg); opacity: 1; }
+    60%  { transform: scale(1.7) rotate(10deg);  opacity: 1; }
+    100% { transform: scale(2.2) rotate(20deg);  opacity: 0; }
+  }
+
+  /* ── Sparkles ── */
+  .sparkle {
+    position: fixed; pointer-events: none; z-index: 49;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    animation: sparklePop 0.6s ease forwards;
+  }
+  @keyframes sparklePop {
+    0%   { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+  }
+
+  /* ── Message toast ── */
+  #toast {
+    position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+    z-index: 60;
+    background: linear-gradient(135deg, rgba(255,255,255,0.97), rgba(253,242,248,0.97));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 2.5px solid var(--rose);
+    border-radius: 999px;
+    padding: 14px 32px;
+    font-size: clamp(1.1rem, 5vw, 1.45rem);
+    font-weight: 700;
+    color: var(--text);
+    box-shadow: 0 6px 32px rgba(244,114,182,0.45), 0 0 0 5px rgba(249,168,201,0.18);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    max-width: 92vw;
+    text-align: center;
+    white-space: normal;
+    letter-spacing: 0.01em;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ── Screens (start / end) ── */
+  .screen {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px;
+    background: rgba(253,242,248,0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    text-align: center;
+    padding: 30px 24px;
+    animation: fadeIn 0.5s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+  .screen h1 {
+    font-family: 'Pacifico', cursive;
+    font-size: clamp(2rem, 8vw, 3.2rem);
+    color: var(--rose);
+    line-height: 1.2;
+  }
+  .screen p {
+    font-size: clamp(0.95rem, 4vw, 1.2rem);
+    color: var(--text);
+    max-width: 340px;
+    line-height: 1.6;
+  }
+  .screen .big-emoji { font-size: clamp(3rem, 12vw, 5rem); }
+  .screen .final-score {
+    font-family: 'Pacifico', cursive;
+    font-size: clamp(1.6rem, 7vw, 2.8rem);
+    color: var(--rose);
+  }
+  .btn {
+    margin-top: 8px;
+    padding: 14px 38px;
+    background: linear-gradient(135deg, #f9a8c9, #f472b6);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    font-family: 'Quicksand', sans-serif;
+    font-size: clamp(1rem, 4vw, 1.2rem);
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(244,114,182,0.5);
+    transition: transform 0.15s, box-shadow 0.15s;
+    letter-spacing: 0.03em;
+  }
+  .btn:hover  { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(244,114,182,0.55); }
+  .btn:active { transform: scale(0.96); }
+
+  /* ── Decorative heart row ── */
+  .deco { font-size: 1.6rem; letter-spacing: 6px; opacity: 0.7; }
+  .dedicace {
+    font-family: 'Pacifico', cursive;
+    font-size: clamp(0.85rem, 3.5vw, 1.1rem);
+    color: var(--rose);
+    opacity: 0.85;
+    background: rgba(255,255,255,0.6);
+    border: 1.5px dashed var(--pink);
+    border-radius: 999px;
+    padding: 6px 20px;
+  }
+
+  /* ── Score pulse ── */
+  .pulse { animation: scorePulse 0.3s ease; }
+  @keyframes scorePulse {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.4); }
+    100% { transform: scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Background -->
+<div id="bg"></div>
+
+<!-- Floating blobs (injected by JS) -->
+
+<!-- HUD -->
+<div id="hud" style="display:none;">
+  <div class="title">💕 Attrape les Coeurs</div>
+  <div class="score-box">💖 <span id="scoreNum">0</span></div>
+  <div class="timer-box">⏱ <span id="timerNum">25</span>s</div>
+</div>
+
+<!-- Game container -->
+<div id="game"></div>
+
+<!-- Toast message -->
+<div id="toast"></div>
+
+<!-- Start Screen -->
+<div id="startScreen" class="screen">
+  <div class="big-emoji">💝</div>
+  <h1>Attrape les Coeurs,<br>Cloclo ! 💖</h1>
+  <p class="dedicace">Petit jeu pour ma bebou malade 🥺💗</p>
+  <p>Des petits coeurs tombent du ciel… clique dessus vite avant qu'ils s'envolent ! 🌸</p>
+  <div class="deco">💕 💗 💓 💕</div>
+  <button class="btn" onclick="startGame()">Jouer ! 🌷</button>
+</div>
+
+<!-- End Screen (hidden) -->
+<div id="endScreen" class="screen" style="display:none;">
+  <div class="big-emoji">🎉</div>
+  <h1>Bravo !</h1>
+  <div class="final-score" id="finalScore"></div>
+  <p id="finalMsg"></p>
+  <div class="deco">💖 💖 💖</div>
+  <button class="btn" onclick="restartGame()">Rejouer 💞</button>
+</div>
+
+<script>
+/* ────────────────────────────────────────────────
+   CONFIG
+──────────────────────────────────────────────── */
+const GAME_DURATION   = 25;     // seconds
+const SPAWN_INTERVAL  = 900;    // ms between hearts
+const HEARTS = ['❤️','🩷','💕','💗','💓','💝','💖','🌸','💞'];
+
+const MESSAGES = [
+  "Je pense à toi 💕",
+  "Repose-toi bien 😴",
+  "Je t'aime ❤️",
+  "Courage 💪",
+  "Bisou magique 😘",
+  "Tu es ma préférée 🌸",
+  "Guéris vite ! 🍵",
+  "Je suis là pour toi 🤗",
+  "Tu es trop forte 💪✨",
+  "Gros câlin virtuel 🫂",
+  "Tu me manques 💝",
+  "Bientôt sur pied ! 🌷",
+];
+
+const FINAL_MSGS = [
+  { min: 0,  msg: "Tu as débloqué : câlins illimités ! 🫂💕" },
+  { min: 5,  msg: "Tu as débloqué : bisous infinis ! 😘💖" },
+  { min: 12, msg: "Tu as débloqué : amour éternel + câlins premium ! 💝✨" },
+  { min: 20, msg: "Tu as débloqué : câlins illimités ! 🫂💕" },
+];
+
+const SPARKLE_COLORS = ['#f9a8c9','#f472b6','#e9d5ff','#fde68a','#a5f3fc','#fbcfe8'];
+
+/* ────────────────────────────────────────────────
+   STATE
+──────────────────────────────────────────────── */
+let score = 0, timeLeft = GAME_DURATION;
+let gameRunning = false;
+let spawnTimer = null, countdownTimer = null;
+let toastTimeout = null;
+let activeHearts = [];
+
+/* ────────────────────────────────────────────────
+   AUDIO (Web Audio API — soft chime)
+──────────────────────────────────────────────── */
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playChime(freq = 880, type = 'sine') {
+  try {
+    ensureAudio();
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.type      = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.6, audioCtx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.55);
+  } catch(e) {}
+}
+
+/* ────────────────────────────────────────────────
+   BLOBS
+──────────────────────────────────────────────── */
+function spawnBlobs() {
+  const colors = ['#fce7f3','#e9d5ff','#fda4af','#bfdbfe','#bbf7d0'];
+  for (let i = 0; i < 7; i++) {
+    const b = document.createElement('div');
+    b.className = 'blob';
+    const size = 80 + Math.random() * 180;
+    b.style.cssText = `
+      width:${size}px; height:${size}px;
+      background:${colors[i % colors.length]};
+      left:${Math.random()*100}vw;
+      animation-duration:${12 + Math.random()*16}s;
+      animation-delay:-${Math.random()*20}s;
+    `;
+    document.body.appendChild(b);
+  }
+}
+
+/* ────────────────────────────────────────────────
+   HEART SPAWNING
+──────────────────────────────────────────────── */
+function spawnHeart() {
+  if (!gameRunning) return;
+
+  const el   = document.createElement('div');
+  el.className = 'heart';
+  el.textContent = HEARTS[Math.floor(Math.random() * HEARTS.length)];
+
+  const size  = 26 + Math.random() * 22;         // rem-equivalent in px
+  const speed = 6000 + Math.random() * 5000;      // ms
+  const left  = 5 + Math.random() * 88;           // % of viewport
+
+  el.style.fontSize    = size + 'px';
+  el.style.left        = left + 'vw';
+  el.style.animationDuration = speed + 'ms';
+
+  // When animation ends, remove naturally (not caught)
+  el.addEventListener('animationend', () => {
+    el.remove();
+    activeHearts = activeHearts.filter(h => h !== el);
+  });
+
+  el.addEventListener('pointerdown', (e) => catchHeart(e, el), { once: true });
+
+  document.getElementById('game').appendChild(el);
+  activeHearts.push(el);
+}
+
+/* ────────────────────────────────────────────────
+   CATCH A HEART
+──────────────────────────────────────────────── */
+function catchHeart(e, el) {
+  if (!gameRunning) return;
+  e.stopPropagation();
+
+  const rect = el.getBoundingClientRect();
+  const cx   = rect.left + rect.width / 2;
+  const cy   = rect.top  + rect.height / 2;
+
+  el.style.pointerEvents = 'none';
+  el.style.animation     = 'none';
+  el.style.transition    = 'transform 0.25s ease, opacity 0.25s ease';
+  el.style.transform     = 'scale(1.5)';
+  el.style.opacity       = '0';
+  setTimeout(() => { el.remove(); }, 280);
+  activeHearts = activeHearts.filter(h => h !== el);
+
+  // Score
+  score++;
+  const sEl = document.getElementById('scoreNum');
+  sEl.textContent = score;
+  sEl.classList.remove('pulse');
+  void sEl.offsetWidth;
+  sEl.classList.add('pulse');
+
+  // Burst
+  spawnBurst(cx, cy, el.textContent);
+
+  // Sparkles
+  for (let i = 0; i < 8; i++) spawnSparkle(cx, cy, i);
+
+  // Sound (slightly random pitch)
+  playChime(660 + Math.random() * 400);
+
+  // Message
+  showToast(MESSAGES[Math.floor(Math.random() * MESSAGES.length)]);
+}
+
+/* ────────────────────────────────────────────────
+   BURST & SPARKLES
+──────────────────────────────────────────────── */
+function spawnBurst(x, y, emoji) {
+  const b = document.createElement('div');
+  b.className   = 'burst';
+  b.textContent = emoji;
+  b.style.left  = (x - 18) + 'px';
+  b.style.top   = (y - 18) + 'px';
+  document.body.appendChild(b);
+  b.addEventListener('animationend', () => b.remove());
+}
+
+function spawnSparkle(x, y, idx) {
+  const s  = document.createElement('div');
+  s.className = 'sparkle';
+  const angle = (idx / 8) * Math.PI * 2;
+  const dist  = 35 + Math.random() * 40;
+  const dx    = Math.cos(angle) * dist;
+  const dy    = Math.sin(angle) * dist;
+  s.style.left = (x - 4) + 'px';
+  s.style.top  = (y - 4) + 'px';
+  s.style.background = SPARKLE_COLORS[Math.floor(Math.random() * SPARKLE_COLORS.length)];
+  s.style.setProperty('--dx', dx + 'px');
+  s.style.setProperty('--dy', dy + 'px');
+  s.style.animationDelay = (Math.random() * 0.12) + 's';
+  document.body.appendChild(s);
+  s.addEventListener('animationend', () => s.remove());
+}
+
+/* ────────────────────────────────────────────────
+   TOAST
+──────────────────────────────────────────────── */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  clearTimeout(toastTimeout);
+  t.textContent = msg;
+  t.classList.add('show');
+  toastTimeout = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ────────────────────────────────────────────────
+   GAME LOOP
+──────────────────────────────────────────────── */
+function startGame() {
+  score    = 0;
+  timeLeft = GAME_DURATION;
+  gameRunning = true;
+
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('endScreen').style.display   = 'none';
+  document.getElementById('hud').style.display         = 'flex';
+  document.getElementById('scoreNum').textContent      = '0';
+  document.getElementById('timerNum').textContent      = GAME_DURATION;
+  document.getElementById('toast').classList.remove('show');
+
+  // Spawn immediately then on interval
+  spawnHeart();
+  spawnTimer     = setInterval(spawnHeart, SPAWN_INTERVAL);
+  countdownTimer = setInterval(tick, 1000);
+}
+
+function tick() {
+  timeLeft--;
+  const tEl = document.getElementById('timerNum');
+  tEl.textContent = timeLeft;
+  if (timeLeft <= 5) tEl.style.color = '#e11d48';
+  if (timeLeft <= 0) endGame();
+}
+
+function endGame() {
+  gameRunning = false;
+  clearInterval(spawnTimer);
+  clearInterval(countdownTimer);
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('timerNum').style.color = '';
+
+  // Clear remaining hearts
+  activeHearts.forEach(h => h.remove());
+  activeHearts = [];
+  document.getElementById('game').innerHTML = '';
+  document.getElementById('toast').classList.remove('show');
+
+  // Choose final message
+  let finalMsg = FINAL_MSGS[0].msg;
+  for (const f of FINAL_MSGS) {
+    if (score >= f.min) finalMsg = f.msg;
+  }
+
+  const plural = score > 1 ? 's' : '';
+  document.getElementById('finalScore').textContent = `${score} coeur${plural} attrapé${plural} 💖`;
+  document.getElementById('finalMsg').textContent   = finalMsg;
+  document.getElementById('endScreen').style.display = 'flex';
+}
+
+function restartGame() {
+  document.getElementById('endScreen').style.display = 'none';
+  startGame();
+}
+
+/* ────────────────────────────────────────────────
+   INIT
+──────────────────────────────────────────────── */
+spawnBlobs();
+</script>
+</body>
+</html>
